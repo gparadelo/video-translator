@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Page } from "@/components/Header";
 import { LanguagePicker } from "@/components/LanguagePicker";
 import { TitleLanguage } from "@/components/Titles";
@@ -16,10 +16,25 @@ type Created = { job: Job; upload: { url: string; headers: Record<string, string
 
 const field = "rounded-lg border border-neutral-300 bg-transparent px-3 py-2 text-base font-normal dark:border-neutral-700";
 
+// Next keeps pages alive (hidden) after navigating away, so this form would come back
+// with the last project's video still picked and every field disabled. Once a project is
+// created, start a fresh form the moment the page is hidden. An unsent draft is kept.
+export default function NewProject() {
+  const [round, setRound] = useState(0);
+  const reset = useCallback(() => setRound((r) => r + 1), []);
+  return <NewProjectForm key={round} onHiddenAfterCreate={reset} />;
+}
+
 // New project: a video, a title, or both, and the languages to translate them into.
 // The video uploads and the title translates at the same time; then we go to the project's page.
-export default function NewProject() {
+function NewProjectForm({ onHiddenAfterCreate }: { onHiddenAfterCreate: () => void }) {
   const router = useRouter();
+  const created = useRef(false);
+  useLayoutEffect(() => {
+    return () => {
+      if (created.current) onHiddenAfterCreate();
+    };
+  }, [onHiddenAfterCreate]);
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [titleLang, setTitleLang] = useState("auto");
@@ -74,6 +89,7 @@ export default function NewProject() {
         setStep("Translating the title…");
       }
       await titled;
+      created.current = true;
       router.push(`/jobs/${job.id}`);
     } catch (err) {
       setError((err as Error).message);
